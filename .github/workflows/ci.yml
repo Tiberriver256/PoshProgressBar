@@ -1,38 +1,157 @@
 name: CI
+
 on:
   push:
-    branches: [master, Development, 'bb/**']
+    branches:
+      - master
+      - main
+      - Development
+      - 'bb/**'
   pull_request:
-    branches: [master, Development]
+    branches:
+      - master
+      - main
+      - Development
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-test:
+    name: ${{ matrix.name }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-powershell-5.1
+            shell: powershell
+            module-path: ~/Documents/WindowsPowerShell/Modules
+          - name: powershell-7
+            shell: pwsh
+            module-path: ~/Documents/PowerShell/Modules
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Install PSScriptAnalyzer and Pester
-        shell: pwsh
-        run: |
-          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          Install-Module Pester -Force -Scope CurrentUser -MinimumVersion 5.0 -SkipPublisherCheck
+      - name: Cache PowerShell modules
+        uses: actions/cache@v4
+        with:
+          path: ${{ matrix.module-path }}
+          key: ${{ runner.os }}-${{ matrix.name }}-psmodules-pssa-1.23.0-pester-5.7.1
 
-      - name: PSScriptAnalyzer
-        shell: pwsh
+      - name: Install pinned PSScriptAnalyzer and Pester
+        shell: ${{ matrix.shell }}
         run: |
-          $results = Invoke-ScriptAnalyzer -Path ./PoshProgressBar/PoshProgressBar.psm1 -Settings ./PSScriptAnalyzerSettings.psd1
-          $results | Format-Table -AutoSize | Out-String | Write-Host
-          $errors = $results | Where-Object Severity -eq 'Error'
-          if ($errors) { throw "PSScriptAnalyzer found $($errors.Count) error(s)." }
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-      - name: Validate manifest
-        shell: pwsh
-        run: |
-          $manifest = Test-ModuleManifest -Path ./PoshProgressBar/PoshProgressBar.psd1
-          $manifest | Format-List Name, Version | Out-String | Write-Host
+          if ($PSVersionTable.PSEdition -eq 'Desktop' -and -not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue)) {
+            $null = Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser
+          }
 
-      - name: Pester tests
-        shell: pwsh
+          $gallery = Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue
+          if ($null -ne $gallery -and $gallery.InstallationPolicy -ne 'Trusted') {
+            Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          }
+
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer | Where-Object { $_.Version -eq [version]'1.23.0' })) {
+            Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.23.0 -Scope CurrentUser -Force -Repository PSGallery
+          }
+
+          if (-not (Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -eq [version]'5.7.1' })) {
+            Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck -AllowClobber -Repository PSGallery
+          }
+
+      - name: PSScriptAnalyzer gate
+        shell: ${{ matrix.shell }}
         run: |
-          Invoke-Pester -Path ./tests -Output Detailed
+          $ErrorActionPreference = 'Stop'
+          Import-Module -Name PSScriptAnalyzer -RequiredVersion 1.23.0 -Force
+
+          $results = @('./PoshProgressBar', './tests') | ForEach-Object {
+            Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          }
+
+          if ($results) {
+            $results | Format-Table -Property RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String | Write-Output
+            $findings = @($results | Where-Object { $_.Severity -in @('Error', 'Warning') })
+            if ($findings.Count -gt 0) {
+              throw "PSScriptAnalyzer found $($findings.Count) Error/Warning finding(s)."
+            }
+          }
+
+      - name: Validate module manifest
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Test-ModuleManifest -Path ./PoshProgressBar/PoshProgressBar.psd1 -ErrorAction Stop
+          $manifest | Format-List -Property Name, Version, PowerShellVersion, CompatiblePSEditions, ExportedFunctions | Out-String | Write-Output
+
+      - name: Run Pester 5 tests with coverage
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module -Name Pester -RequiredVersion 5.7.1 -Force
+          $null = New-Item -Path ./test-results -ItemType Directory -Force
+
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputFormat = 'NUnitXml'
+          $config.TestResult.OutputPath = './test-results/pester-${{ matrix.name }}.xml'
+          $config.CodeCoverage.Enabled = $true
+          $config.CodeCoverage.Path = './PoshProgressBar/PoshProgressBar.psm1'
+          $config.CodeCoverage.CoveragePercentTarget = 100
+          $config.CodeCoverage.OutputFormat = 'JaCoCo'
+          $config.CodeCoverage.OutputPath = './test-results/coverage-${{ matrix.name }}.xml'
+          $config.CodeCoverage.OutputEncoding = 'UTF8'
+
+          Invoke-Pester -Configuration $config
+
+      - name: Enforce 100% code coverage gate
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $coveragePath = './test-results/coverage-${{ matrix.name }}.xml'
+          if (-not (Test-Path -Path $coveragePath -PathType Leaf)) {
+            throw "Coverage report not found at '$coveragePath'."
+          }
+
+          [xml]$jacoco = Get-Content -Path $coveragePath -Raw
+          $instructionCounter = $jacoco.report.counter | Where-Object { $_.type -eq 'INSTRUCTION' }
+          if ($null -eq $instructionCounter) {
+            throw 'Coverage report did not include an INSTRUCTION counter.'
+          }
+
+          $missed = [int]$instructionCounter.missed
+          $covered = [int]$instructionCounter.covered
+          $total = $missed + $covered
+          if ($total -eq 0) {
+            throw 'Coverage report contained zero executable commands.'
+          }
+
+          $percent = [math]::Round(($covered / $total) * 100, 2)
+          Write-Output "Code coverage (${{ matrix.name }}): $percent% ($covered / $total commands covered, $missed missed)"
+
+          if ($missed -gt 0) {
+            $missedLines = $jacoco.SelectNodes('//sourcefile/line[@mi > 0]') | ForEach-Object {
+              "$($_.ParentNode.name):$($_.nr) (missed=$($_.mi))"
+            }
+            Write-Output 'Missed lines:'
+            $missedLines | Write-Output
+            throw "Code coverage $percent% is below the 100% target ($missed missed command(s))."
+          }
+
+      - name: Upload test and coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.name }}
+          path: ./test-results/
+          if-no-files-found: ignore
