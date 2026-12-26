@@ -1,14 +1,11 @@
 @{
-    # CI quality gate: surface errors and warnings. Exclusions are deliberate:
-    # - PSAvoidUsingWMICmdlet / PSAvoidUsingEmptyCatchBlock: not applicable to this module.
-    # - PSReviewUnusedParameter: runspace-bound synchash pattern trips false positives; tests cover params.
-    # - PSUseShouldProcessForStateChangingFunctions: New-/Write-/Close-ProgressBar manage a live
-    #   STA UI runspace; -WhatIf semantics don't apply meaningfully. Destructive-action safety is
-    #   covered by the explicit Close-ProgressBar step instead.
+    # CI quality gate: fail on any Error or Warning across module and tests.
+    # PSUseShouldProcessForStateChangingFunctions is excluded because
+    # New-ProgressBar, Write-ProgressBar, and Close-ProgressBar manage an
+    # in-memory STA UI window rather than destructive system state, so -WhatIf
+    # does not apply.
     Severity     = @('Error', 'Warning')
     ExcludeRules = @(
-        'PSAvoidUsingWMICmdlet',
-        'PSReviewUnusedParameter',
         'PSUseShouldProcessForStateChangingFunctions'
     )
 }
