@@ -1,3 +1,7 @@
+BeforeDiscovery {
+    $script:IsWindowsHost = ($PSVersionTable.PSEdition -eq 'Desktop') -or [bool]$IsWindows
+}
+
 BeforeAll {
     $script:RepoRoot = Split-Path -Path $PSScriptRoot -Parent
     $script:ModuleRoot = Join-Path -Path $script:RepoRoot -ChildPath 'PoshProgressBar'
@@ -517,20 +521,20 @@ Describe 'Pure Helper Property-Based Tests' {
     }
 
     Context 'Format-ProgressTimeRemaining' {
-        It 'formats <Input> seconds as <Expected> without 24-hour wrap' -ForEach @(
-            @{ Input = $null; Expected = '' }
-            @{ Input = 0; Expected = '00:00:00' }
-            @{ Input = 1; Expected = '00:00:01' }
-            @{ Input = 59; Expected = '00:00:59' }
-            @{ Input = 60; Expected = '00:01:00' }
-            @{ Input = 3661; Expected = '01:01:01' }
-            @{ Input = 86399; Expected = '23:59:59' }
-            @{ Input = 86400; Expected = '24:00:00' }
-            @{ Input = 90000; Expected = '25:00:00' }
-            @{ Input = 360000; Expected = '100:00:00' }
-            @{ Input = -5; Expected = '00:00:00' }
+        It 'formats <Seconds> seconds as <Expected> without 24-hour wrap' -ForEach @(
+            @{ Seconds = $null; Expected = '' }
+            @{ Seconds = 0; Expected = '00:00:00' }
+            @{ Seconds = 1; Expected = '00:00:01' }
+            @{ Seconds = 59; Expected = '00:00:59' }
+            @{ Seconds = 60; Expected = '00:01:00' }
+            @{ Seconds = 3661; Expected = '01:01:01' }
+            @{ Seconds = 86399; Expected = '23:59:59' }
+            @{ Seconds = 86400; Expected = '24:00:00' }
+            @{ Seconds = 90000; Expected = '25:00:00' }
+            @{ Seconds = 360000; Expected = '100:00:00' }
+            @{ Seconds = -5; Expected = '00:00:00' }
         ) {
-            InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Sec = $Input; Exp = $Expected } {
+            InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Sec = $Seconds; Exp = $Expected } {
                 param($Sec, $Exp)
                 Format-ProgressTimeRemaining -SecondsRemaining $Sec | Should -BeExactly $Exp
             }
