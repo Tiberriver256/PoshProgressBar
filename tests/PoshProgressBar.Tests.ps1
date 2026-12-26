@@ -913,7 +913,8 @@ Describe 'UI Lifecycle State Machine (MBT)' {
         $emptyBar = @{ Closing = $false; Snapshot = $null }
         InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $emptyBar } {
             param($Bar)
-            { Invoke-ProgressBarTick -SyncHash $Bar } | Should -Not -Throw
+            Invoke-ProgressBarTick -SyncHash $Bar
+            $Bar.Closing | Should -BeFalse
         }
 
         # Invoke-ProgressBarTick in Circle mode with null BarDiameter and null PercentComplete.
@@ -981,7 +982,8 @@ Describe 'UI Lifecycle State Machine (MBT)' {
             $mockDisp.ShouldThrow = $true
             InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Hash = $notifyHash } {
                 param($Hash)
-                { Invoke-ProgressBarNotifyUpdate -SyncHash $Hash } | Should -Not -Throw
+                Invoke-ProgressBarNotifyUpdate -SyncHash $Hash
+                $Hash.UiDispatcher.ShouldThrow | Should -BeTrue
             }
             $mockDisp.InvokeCount | Should -Be 2
         }
@@ -1000,9 +1002,9 @@ Describe 'UI Lifecycle State Machine (MBT)' {
 
         # Clicking X while open hides window, shows balloon tip, and cancels close.
         $cancelArgs1 = [System.ComponentModel.CancelEventArgs]::new($false)
-        InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $barA; Args = $cancelArgs1 } {
-            param($Bar, $Args)
-            Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $Args
+        InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $barA; CancelArgs = $cancelArgs1 } {
+            param($Bar, $CancelArgs)
+            Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $CancelArgs
         }
         $cancelArgs1.Cancel | Should -BeTrue
         $barA.Window.HideCount | Should -Be 1
@@ -1044,9 +1046,9 @@ Describe 'UI Lifecycle State Machine (MBT)' {
 
         # Closing window when Closing = $true allows close without cancelling.
         $cancelArgs2 = [System.ComponentModel.CancelEventArgs]::new($false)
-        InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $barA; Args = $cancelArgs2 } {
-            param($Bar, $Args)
-            Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $Args
+        InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $barA; CancelArgs = $cancelArgs2 } {
+            param($Bar, $CancelArgs)
+            Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $CancelArgs
         }
         $cancelArgs2.Cancel | Should -BeFalse
 
@@ -1174,9 +1176,9 @@ Describe 'UI Lifecycle State Machine (MBT)' {
                 }
                 'WindowCloseClick' {
                     $cancelArgs = [System.ComponentModel.CancelEventArgs]::new($false)
-                    InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $bar; Args = $cancelArgs } {
-                        param($Bar, $Args)
-                        Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $Args
+                    InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Bar = $bar; CancelArgs = $cancelArgs } {
+                        param($Bar, $CancelArgs)
+                        Invoke-ProgressBarWindowClosing -SyncHash $Bar -CancelEventArgs $CancelArgs
                     }
                     $cancelArgs.Cancel | Should -Be (-not $model.Closing)
                 }
