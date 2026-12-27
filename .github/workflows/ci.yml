@@ -111,6 +111,27 @@ jobs:
             throw "Code coverage $percent% is below 100% ($missed missed command(s))."
           }
 
+      - name: Publish benchmark summary (winps51)
+        if: always()
+        run: |
+          $benchPath = './test-results/benchmarks-winps51.json'
+          if (Test-Path -Path $benchPath -PathType Leaf) {
+            $rows = @(Get-Content -Path $benchPath -Raw | ConvertFrom-Json)
+            $md = @(
+              '### Benchmarks (Windows PowerShell 5.1)',
+              '',
+              '| Benchmark | Ops | Median (ms) | Range (ms) | us/op |',
+              '| :--- | ---: | ---: | :--- | ---: |'
+            )
+            foreach ($r in $rows) {
+              $md += "| $($r.Name) | $($r.Operations) | $($r.MedianMs) | [$($r.MinMs), $($r.MaxMs)] | $($r.UsPerOp) |"
+            }
+            $md | Write-Output
+            if ($env:GITHUB_STEP_SUMMARY) {
+              $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
+          }
+
       - name: Upload test and coverage artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,6 +226,27 @@ jobs:
               Write-Output "$($_.ParentNode.name):$($_.nr) (missed=$($_.mi))"
             }
             throw "Code coverage $percent% is below 100% ($missed missed command(s))."
+          }
+
+      - name: Publish benchmark summary (pwsh7)
+        if: always()
+        run: |
+          $benchPath = './test-results/benchmarks-pwsh7.json'
+          if (Test-Path -Path $benchPath -PathType Leaf) {
+            $rows = @(Get-Content -Path $benchPath -Raw | ConvertFrom-Json)
+            $md = @(
+              '### Benchmarks (PowerShell 7)',
+              '',
+              '| Benchmark | Ops | Median (ms) | Range (ms) | us/op |',
+              '| :--- | ---: | ---: | :--- | ---: |'
+            )
+            foreach ($r in $rows) {
+              $md += "| $($r.Name) | $($r.Operations) | $($r.MedianMs) | [$($r.MinMs), $($r.MaxMs)] | $($r.UsPerOp) |"
+            }
+            $md | Write-Output
+            if ($env:GITHUB_STEP_SUMMARY) {
+              $md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
           }
 
       - name: Upload test and coverage artifacts

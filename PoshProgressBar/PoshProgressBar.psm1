@@ -59,7 +59,6 @@ $script:MaterialThemePalette = @{
 }
 
 function ConvertTo-XamlAttributeValue {
-    [CmdletBinding()]
     param(
         [AllowNull()]
         [string]$Value
@@ -84,7 +83,6 @@ function ConvertTo-XamlAttributeValue {
 }
 
 function Get-MaterialDesignPalette {
-    [CmdletBinding()]
     param(
         [string]$PrimaryColor = 'Blue',
         [string]$AccentColor = 'LightBlue',
@@ -106,7 +104,6 @@ function Get-MaterialDesignPalette {
 }
 
 function Get-CircularArcGeometry {
-    [CmdletBinding()]
     param(
         [double]$PercentComplete,
         [double]$Diameter,
@@ -151,7 +148,6 @@ function Get-CircularArcGeometry {
 }
 
 function Format-ProgressTimeRemaining {
-    [CmdletBinding()]
     param(
         [AllowNull()]
         [object]$SecondsRemaining
@@ -168,7 +164,6 @@ function Format-ProgressTimeRemaining {
 }
 
 function Format-NotifyIconText {
-    [CmdletBinding()]
     param(
         [AllowNull()]
         [string]$Activity,
@@ -190,7 +185,6 @@ function Format-NotifyIconText {
 }
 
 function Get-PrimaryMonitorWindowPosition {
-    [CmdletBinding()]
     param(
         [double]$WorkAreaLeft,
         [double]$WorkAreaTop,
@@ -940,24 +934,18 @@ function New-ProgressBar {
         -ShowOnPrimaryMonitor:$ShowOnPrimaryMonitor
 
     $syncHash = [hashtable]::Synchronized(@{
-            Closing               = $false
-            Closed                = $false
-            StateVersion          = 1
-            AppliedVersion        = 0
-            IconPath              = $IconPath
-            PicturePath           = $PicturePath
-            ShowOnPrimaryMonitor  = [bool]$ShowOnPrimaryMonitor
-            IsMaterialDesign      = [bool]$MaterialDesign
-            Type                  = $Type
-            BarDiameter           = $barDiameter
-            XAML                  = $xaml
-            Activity              = 'Progress...'
-            PercentComplete       = $null
-            StatusInput           = ''
-            SecondsRemainingInput = $null
-            CurrentOperationInput = ''
-            IsIndeterminate       = $IsIndeterminate
-            Snapshot              = [pscustomobject]@{
+            Closing              = $false
+            Closed               = $false
+            StateVersion         = 1
+            AppliedVersion       = 0
+            IconPath             = $IconPath
+            PicturePath          = $PicturePath
+            ShowOnPrimaryMonitor = [bool]$ShowOnPrimaryMonitor
+            IsMaterialDesign     = [bool]$MaterialDesign
+            Type                 = $Type
+            BarDiameter          = $barDiameter
+            XAML                 = $xaml
+            Snapshot             = @{
                 Version          = 1
                 Activity         = 'Progress...'
                 PercentComplete  = $null
@@ -966,7 +954,7 @@ function New-ProgressBar {
                 CurrentOperation = ''
                 IsIndeterminate  = $IsIndeterminate
             }
-            Error                 = @()
+            Error                = @()
         })
 
     Start-ProgressBarUiRunspace -SyncHash $syncHash
@@ -1011,7 +999,7 @@ function Write-ProgressBar {
 
     $prev = $ProgressBar.Snapshot
     if ($null -eq $prev) {
-        $prev = [pscustomobject]@{
+        $prev = @{
             Version          = [int]$ProgressBar.StateVersion
             PercentComplete  = $ProgressBar.PercentComplete
             Status           = $ProgressBar.StatusInput
@@ -1021,14 +1009,16 @@ function Write-ProgressBar {
         }
     }
 
-    $nextPercent = if ($PSBoundParameters.ContainsKey('PercentComplete')) { $PercentComplete } else { $prev.PercentComplete }
-    $nextStatus = if ($PSBoundParameters.ContainsKey('Status')) { $Status } else { $prev.Status }
-    $nextSeconds = if ($PSBoundParameters.ContainsKey('SecondsRemaining')) { $SecondsRemaining } else { $prev.SecondsRemaining }
-    $nextOperation = if ($PSBoundParameters.ContainsKey('CurrentOperation')) { $CurrentOperation } else { $prev.CurrentOperation }
-    $nextIndeterminate = if ($PSBoundParameters.ContainsKey('IsIndeterminate')) {
+    $bound = $PSBoundParameters
+    $hasPercent = $bound.ContainsKey('PercentComplete')
+    $nextPercent = if ($hasPercent) { $PercentComplete } else { $prev.PercentComplete }
+    $nextStatus = if ($bound.ContainsKey('Status')) { $Status } else { $prev.Status }
+    $nextSeconds = if ($bound.ContainsKey('SecondsRemaining')) { $SecondsRemaining } else { $prev.SecondsRemaining }
+    $nextOperation = if ($bound.ContainsKey('CurrentOperation')) { $CurrentOperation } else { $prev.CurrentOperation }
+    $nextIndeterminate = if ($bound.ContainsKey('IsIndeterminate')) {
         $IsIndeterminate
     }
-    elseif ($PSBoundParameters.ContainsKey('PercentComplete')) {
+    elseif ($hasPercent) {
         $false
     }
     else {
@@ -1036,7 +1026,7 @@ function Write-ProgressBar {
     }
 
     $nextVersion = ([int]$prev.Version) + 1
-    $snapshot = [pscustomobject]@{
+    $ProgressBar.Snapshot = @{
         Version          = $nextVersion
         Activity         = $Activity
         PercentComplete  = $nextPercent
@@ -1045,14 +1035,6 @@ function Write-ProgressBar {
         CurrentOperation = $nextOperation
         IsIndeterminate  = $nextIndeterminate
     }
-
-    $ProgressBar.Snapshot = $snapshot
-    $ProgressBar.Activity = $Activity
-    $ProgressBar.PercentComplete = $nextPercent
-    $ProgressBar.StatusInput = $nextStatus
-    $ProgressBar.SecondsRemainingInput = $nextSeconds
-    $ProgressBar.CurrentOperationInput = $nextOperation
-    $ProgressBar.IsIndeterminate = $nextIndeterminate
     $ProgressBar.StateVersion = $nextVersion
 
     if ($ProgressBar.NotifyUpdate -is [scriptblock]) {
