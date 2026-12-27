@@ -10,7 +10,7 @@ BeforeAll {
 
     $script:Benchmarks = [System.Collections.Generic.List[object]]::new()
 
-    function script:Measure-MedianMs {
+    function script:Measure-BenchmarkDuration {
         param(
             [Parameter(Mandatory = $true)]
             [string]$Name,
@@ -73,7 +73,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
         }
 
         $bar = New-ProgressBar -IsIndeterminate $true
-        $result = Measure-MedianMs -Name 'Write-ProgressBar (1000 calls)' -Operations 1000 -Runs 7 -Action {
+        $result = Measure-BenchmarkDuration -Name 'Write-ProgressBar (1000 calls)' -Operations 1000 -Runs 7 -Action {
             for ($i = 0; $i -lt 1000; $i++) {
                 Write-ProgressBar -ProgressBar $bar -Activity 'Benchmark' -PercentComplete ($i % 101) -Status "Item $i" -SecondsRemaining (1000 - $i) -CurrentOperation "Op $i"
             }
@@ -130,7 +130,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
                 NotifyIcon               = (& $makeTray $activeCount)
             })
 
-        $idleBench = Measure-MedianMs -Name 'Invoke-ProgressBarTick idle skip (1000 ticks)' -Operations 1000 -Runs 7 -Action {
+        $idleBench = Measure-BenchmarkDuration -Name 'Invoke-ProgressBarTick idle skip (1000 ticks)' -Operations 1000 -Runs 7 -Action {
             InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Hash = $idleHash } {
                 param($Hash)
                 for ($i = 0; $i -lt 1000; $i++) {
@@ -139,7 +139,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
             }
         }
 
-        $activeBench = Measure-MedianMs -Name 'Invoke-ProgressBarTick active (1000 ticks)' -Operations 1000 -Runs 7 -Action {
+        $activeBench = Measure-BenchmarkDuration -Name 'Invoke-ProgressBarTick active (1000 ticks)' -Operations 1000 -Runs 7 -Action {
             InModuleScope -ModuleName 'PoshProgressBar' -Parameters @{ Hash = $activeHash } {
                 param($Hash)
                 for ($i = 1; $i -le 1000; $i++) {
@@ -156,7 +156,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
     }
 
     It 'benchmarks pure-WPF XAML generation (100 MaterialDesign Circle windows) and geometry math (1,000 arcs)' {
-        $xamlBench = Measure-MedianMs -Name 'New-ProgressBarXaml MaterialDesign Circle (100 calls)' -Operations 100 -Runs 7 -Action {
+        $xamlBench = Measure-BenchmarkDuration -Name 'New-ProgressBarXaml MaterialDesign Circle (100 calls)' -Operations 100 -Runs 7 -Action {
             InModuleScope -ModuleName 'PoshProgressBar' {
                 $last = ''
                 for ($i = 0; $i -lt 100; $i++) {
@@ -168,7 +168,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
             }
         }
 
-        $arcBench = Measure-MedianMs -Name 'Get-CircularArcGeometry (1000 calls)' -Operations 1000 -Runs 7 -Action {
+        $arcBench = Measure-BenchmarkDuration -Name 'Get-CircularArcGeometry (1000 calls)' -Operations 1000 -Runs 7 -Action {
             InModuleScope -ModuleName 'PoshProgressBar' {
                 $lastAngle = -1.0
                 for ($i = 0; $i -lt 1000; $i++) {
@@ -186,7 +186,7 @@ Describe 'Performance Profiling and Benchmark Tests' -Tag 'Benchmark' {
     }
 
     It 'benchmarks CreateDefault2 runspace startup and verifies zero event-subscriber leaks on Windows' -Skip:(-not $script:IsWindowsHost) {
-        $rsBench = Measure-MedianMs -Name 'InitialSessionState.CreateDefault2 Open/Close (5 runspaces)' -Operations 5 -Runs 5 -Action {
+        $rsBench = Measure-BenchmarkDuration -Name 'InitialSessionState.CreateDefault2 Open/Close (5 runspaces)' -Operations 5 -Runs 5 -Action {
             for ($i = 0; $i -lt 5; $i++) {
                 $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2()
                 $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($iss)
